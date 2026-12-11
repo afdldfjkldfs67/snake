@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Night City Snake</title>
+  <style>
+    body { background: #05060f; color: #dfe6ff; font-family: Arial, sans-serif; text-align: center; margin: 0; padding: 10px; }
+    h1 { margin: 6px 0 8px; letter-spacing: 3px; color: #a6e3a1; text-shadow: 0 0 12px #3fbf6f; }
+    p { margin: 4px 0 8px; }
+    canvas { display: block; border: 3px solid #5b4b9a; border-radius: 8px; box-shadow: 0 0 25px #3b2a7a; }
+    button { padding: 8px 18px; font-size: 16px; cursor: pointer; border-radius: 6px; border: none; background: #5b4b9a; color: white; }
+    button:hover { background: #7a66c9; }
+    #settings { background: #120f2a; border: 1px solid #5b4b9a; border-radius: 8px; padding: 10px 16px; text-align: left; }
+    #settings label { margin-right: 14px; white-space: nowrap; display: inline-block; margin-bottom: 6px; }
+    #settings h3 { margin: 8px 0 6px; font-size: 14px; color: #a6e3a1; letter-spacing: 1px; }
+    select, input[type=color] { background: #1e1840; color: white; border: 1px solid #5b4b9a; border-radius: 4px; padding: 3px; }
+    input[type=color] { height: 26px; width: 40px; padding: 0; }
+
+    #layout { display: flex; flex-direction: row; justify-content: center; align-items: flex-start; gap: 16px; }
+    #settings { flex: none; width: 270px; }
+    #stage { flex: none; }
+    @media (max-width: 900px) {
+      #layout { flex-direction: column; align-items: center; }
+      #settings { width: auto; display: inline-block; }
+    }
+
+    #wrap { position: relative; display: inline-block; }
+    #overlay { display: none; position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.65); border-radius: 8px; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+    #overlay h2 { margin: 0 0 8px; font-size: 38px; letter-spacing: 4px; color: #a6e3a1; text-shadow: 0 0 14px #3fbf6f; }
+    #overlay button { width: 170px; font-size: 18px; padding: 10px 0; }
+    #pauseButtons, #menuButtons { display: flex; flex-direction: column; gap: 12px; align-items: center; }
+  </style>
+</head>
+<body>
+  <h1>NIGHT CITY SNAKE</h1>
+
+  <div id="layout">
+    <div id="settings">
+      <label>Snake size
+        <select id="optSize">
+          <option value="16">Small</option>
+          <option value="24" selected>Medium</option>
+          <option value="32">Large</option>
+        </select>
+      </label>
+      <label>Map size
+        <select id="optMap">
+          <option value="12">Small</option>
+          <option value="20" selected>Medium</option>
+          <option value="28">Large</option>
+        </select>
+      </label>
+      <label>Speed
+        <select id="optSpeed">
+          <option value="180">Slow</option>
+          <option value="130" selected>Normal</option>
+          <option value="90">Fast</option>
+          <option value="60">Insane</option>
+        </select>
+      </label>
+      <label>Snake color <input type="color" id="optColor" value="#78eb82"></label>
+
+      <h3>FRUIT TYPES</h3>
+      <label><input type="checkbox" id="f_apple" checked> Apple (1)</label>
+      <label><input type="checkbox" id="f_orange"> Orange (1)</label>
+      <label><input type="checkbox" id="f_cherry"> Cherry (2)</label>
+      <label><input type="checkbox" id="f_grape"> Grapes (2)</label>
+      <label><input type="checkbox" id="f_star"> Gold star (3)</label>
+
+      <h3>FRUIT SETTINGS</h3>
+      <label>Fruits on map
+        <select id="optCount">
+          <option value="1" selected>1</option>
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="5">5</option>
+          <option value="8">8</option>
+        </select>
+      </label>
+      <label>Growth per point
+        <select id="optGrow">
+          <option value="1">x1</option>
+          <option value="2" selected>x2</option>
+          <option value="3">x3</option>
+          <option value="5">x5</option>
+        </select>
+      </label>
+      <label>Speed up per fruit
+        <select id="optRamp">
+          <option value="0" selected>Off</option>
+          <option value="2">Slight</option>
+          <option value="4">Medium</option>
+          <option value="7">Fast</option>
+        </select>
+      </label>
+      <label><input type="checkbox" id="optGlow" checked> Fruit glow</label>
+      <br>
+      <button onclick="applySettings()">Apply &amp; Restart</button>
+    </div>
+
+    <div id="stage">
+      <p>Score: <span id="score">0</span> &nbsp;|&nbsp; Best: <span id="best">0</span> &nbsp;|&nbsp; Length: <span id="len">3</span> &nbsp;|&nbsp; Arrow keys or WASD &nbsp;|&nbsp; <button id="pauseBtn" onclick="togglePause()" style="padding:4px 12px;font-size:14px;">Pause (Esc)</button></p>
+
+      <div id="wrap">
+        <canvas id="game"></canvas>
+        <div id="overlay">
+          <h2 id="overlayTitle">PAUSED</h2>
+          <div id="pauseButtons">
+            <button onclick="resumeGame()">Resume</button>
+            <button onclick="retryGame()">Retry</button>
+            <button onclick="exitGame()">Exit</button>
+          </div>
+          <div id="menuButtons">
+            <button onclick="applySettings()">Play</button>
+            <p style="margin:0;font-size:14px;color:#aab;">Change settings on the left, then press Play</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const bg = document.createElement("canvas");
+    const b = bg.getContext("2d");
+
+    const layout = document.getElementById("layout");
+    const settingsBox = document.getElementById("settings");
+    const wrap = document.getElementById("wrap");
+    const overlay = document.getElementById("overlay");
+    const overlayTitle = document.getElementById("overlayTitle");
+    const pauseButtons = document.getElementById("pauseButtons");
+    const menuButtons = document.getElementById("menuButtons");
+    const pauseBtn = document.getElementById("pauseBtn");
+
+    const FRUITS = {
+      apple:  { pts: 1 },
+      orange: { pts: 1 },
+      cherry: { pts: 2 },
+      grape:  { pts: 2 },
+      star:   { pts: 3 }
+    };
+
+    let W, H, size, tiles, speed, curSpeed, color, enabled, sc;
+    let fruitCount, growth, ramp, glow, eaten;
+    let snake, prev, dir, dirQueue, foods, score, over, pending, stars, beacons;
+    let paused = false;
+    let inMenu = false;
+    let best = 0;
+    let rs = 1;
+    let acc = 0;       // time collected toward the next game step
+    let lastT = 0;     // time of the previous frame
+
+    // ---------- helpers ----------
+    let seed = 7;
+    function rand() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+
+    function shade(hex, k) {
+      const n = parseInt(hex.slice(1), 16);
+      const r = Math.round((n >> 16) * (1 - 0.6 * k));
+      const g = Math.round(((n >> 8) & 255) * (1 - 0.6 * k));
+      const bl = Math.round((n & 255) * (1 - 0.6 * k));
+      return "rgb(" + r + "," + g + "," + bl + ")";
+    }
+
+    function running() { return !over && !paused && !inMenu; }
+
+    // ---------- fit the map to the free space ----------
+    function fitCanvas() {
+      if (!W) return;
+      const row = getComputedStyle(layout).flexDirection === "row";
+      const top = wrap.getBoundingClientRect().top + window.scrollY;
+      const availH = window.innerHeight - top - 22;
+      const availW = document.documentElement.clientWidth - 26 - (row ? settingsBox.offsetWidth + 16 : 0);
+      let disp = Math.floor(Math.min(availH, availW, 1200));
+      disp = Math.min(Math.max(disp, 240), Math.max(availW, 200));
+
+      const dpr = window.devicePixelRatio || 1;
+      rs = disp * dpr / W;
+      canvas.width = canvas.height = Math.round(W * rs);
+      canvas.style.width = canvas.style.height = disp + "px";
+      buildBackground();
+    }
+
+    window.addEventListener("resize", fitCanvas);
+
+    // ---------- pause menu ----------
+    function showOverlay(mode) {
+      overlay.style.display = "flex";
+      if (mode === "pause") {
+        overlayTitle.textContent = "PAUSED";
+        pauseButtons.style.display = "flex";
+        menuButtons.style.display = "none";
+      } else {
+        overlayTitle.textContent = "SNAKE";
+        pauseButtons.style.display = "none";
+        menuButtons.style.display = "flex";
+      }
+    }
+
+    function hideOverlay() { overlay.style.display = "none"; }
+
+    function pauseGame() {
+      if (over || inMenu || paused) return;
+      paused = true;
+      pauseBtn.textContent = "Resume (Esc)";
+      showOverlay("pause");
+    }
+
+    function resumeGame() {
+      if (!paused) return;
+      paused = false;
+      hideOverlay();
+      pauseBtn.textContent = "Pause (Esc)";
+    }
+
+    function togglePause() { if (paused) resumeGame(); else pauseGame(); }
+    function retryGame() { startGame(); }
+
+    function exitGame() {
+      paused = false;
+      inMenu = true;
+      pauseBtn.textContent = "Pause (Esc)";
+      showOverlay("menu");
+    }
+
+    // ---------- night city background (drawn once per size) ----------
+    function hills(c, baseY, amp, step) {
+      b.fillStyle = c;
+      b.beginPath();
+      b.moveTo(0, H);
+      b.lineTo(0, baseY);
+      let x = 0;
+      while (x < W) {
+        const nx = x + step;
+        b.quadraticCurveTo(x + step / 2, baseY - rand() * amp * 1.4, nx, baseY - rand() * amp * 0.5);
+        x = nx;
+      }
+      b.lineTo(W, H);
+      b.closePath();
+      b.fill();
+    }
+
+    function cloud(cx, cy, w) {
+      for (let i = 0; i < 6; i++) {
+        const px = cx + (rand() - 0.5) * w;
+        const py = cy + (rand() - 0.5) * w * 0.12;
+        const r = w * (0.16 + rand() * 0.14);
+        b.save();
+        b.translate(px, py);
+        b.scale(1.8, 0.5);
+        const g = b.createRadialGradient(0, 0, 0, 0, 0, r);
+        g.addColorStop(0, "rgba(160, 140, 215, 0.2)");
+        g.addColorStop(1, "rgba(160, 140, 215, 0)");
+        b.fillStyle = g;
+        b.fillRect(-r, -r, r * 2, r * 2);
+        b.restore();
+      }
+    }
+
+    function fog(alpha) {
+      const g = b.createLinearGradient(0, H * 0.35, 0, H);
+      g.addColorStop(0, "rgba(110, 50, 120, 0)");
+      g.addColorStop(1, "rgba(110, 50, 120, " + alpha + ")");
+      b.fillStyle = g;
+      b.fillRect(0, 0, W, H);
+    }
+
+    function building(x, w, h, c, style) {
+      const top = H - h;
+      const iw = w * 0.6, ix = x + (w - iw) / 2;
+      b.fillStyle = c;
+      b.beginPath();
+      let areas;
+      if (style === 0) {
+        b.rect(x, top, w, h);
+        areas = [[x, x + w, top + 10 * sc]];
+      } else if (style === 1) {
+        b.rect(x, top + h * 0.2, w, h * 0.8);
+        b.rect(ix, top, iw, h);
+        areas = [[ix, ix + iw, top + 8 * sc], [x, ix, top + h * 0.2 + 8 * sc], [ix + iw, x + w, top + h * 0.2 + 8 * sc]];
+      } else if (style === 2) {
+        b.moveTo(x, H);
+        b.lineTo(x, top + 8 * sc);
+        b.lineTo(x + w / 2, top - 22 * sc);
+        b.lineTo(x + w, top + 8 * sc);
+        b.lineTo(x + w, H);
+        areas = [[x, x + w, top + 16 * sc]];
+      } else if (style === 3) {
+        b.moveTo(x, H);
+        b.lineTo(x, top + w / 2);
+        b.arc(x + w / 2, top + w / 2, w / 2, Math.PI, 0);
+        b.lineTo(x + w, H);
+        areas = [[x, x + w, top + w / 2 + 6 * sc]];
+      } else {
+        b.moveTo(x, H);
+        b.lineTo(x, top + 14 * sc);
+        b.lineTo(x + w, top);
+        b.lineTo(x + w, H);
+        areas = [[x, x + w, top + 20 * sc]];
+      }
+      b.closePath();
+      b.fill();
+      return areas;
+    }
+
+    function windows(x0, x1, y0, chance) {
+      const ww = Math.max(2, 3 * sc), wh = Math.max(3, 4.5 * sc);
+      const gx = ww * 2.3, gy = wh * 1.9;
+      for (let wy = y0; wy + wh < H - 6 * sc; wy += gy) {
+        for (let wx = x0 + gx * 0.5; wx + ww < x1 - gx * 0.3; wx += gx) {
+          if (rand() < chance) {
+            const t = rand();
+            const col = t < 0.7 ? "255, 214, 120" : (t < 0.9 ? "170, 210, 255" : "255, 140, 190");
+            b.fillStyle = "rgba(" + col + ", " + (0.45 + rand() * 0.55) + ")";
+            b.fillRect(wx, wy, ww, wh);
+          }
+        }
+      }
+    }
+
+    function cityLayer(c, minH, maxH, minW, maxW, chance, withBeacons) {
+      let x = -10 * sc;
+      while (x < W) {
+        const w = (minW + rand() * (maxW - minW)) * sc;
+        let h = minH + rand() * (maxH - minH);
+        const style = Math.floor(rand() * 5);
+        if (style === 3 && h < w / 2 + 10 * sc) h = w / 2 + 10 * sc;
+
+        const areas = building(x, w, h, c, style);
+
+        if (withBeacons && rand() < 0.3 && (style === 0 || style === 1)) {
+          const ax = x + w / 2, top = H - h;
+          b.fillStyle = c;
+          b.fillRect(ax - sc * 0.7, top - 16 * sc, Math.max(1.5, 1.5 * sc), 16 * sc);
+          beacons.push({ x: ax, y: top - 16 * sc, p: rand() * 6, r: Math.max(1.5, 2 * sc) });
+        }
+
+        if (chance > 0) {
+          b.save();
+          b.shadowColor = "rgba(255, 200, 100, 0.8)";
+          b.shadowBlur = withBeacons ? 5 * sc : 2 * sc;
+          areas.forEach(a => windows(a[0], a[1], a[2], chance));
+          b.restore();
+        }
+        x += w;
+      }
+    }
+
+    function buildBackground() {
+      seed = 7;
+      bg.width = canvas.width;
+      bg.height = canvas.height;
+      b.setTransform(rs, 0, 0, rs, 0, 0);
+      beacons = [];
+      sc = Math.min(Math.max(W / 480, 0.55), 1.7);
+
+      const sky = b.createLinearGradient(0, 0, 0, H);
+      sky.addColorStop(0, "#02030a");
+      sky.addColorStop(0.4, "#0f0c2b");
+      sky.addColorStop(0.75, "#2c1650");
+      sky.addColorStop(1, "#6a2a6b");
+      b.fillStyle = sky;
+      b.fillRect(0, 0, W, H);
+
+      const hg = b.createRadialGradient(W * 0.5, H * 0.95, 0, W * 0.5, H * 0.95, W * 0.8);
+      hg.addColorStop(0, "rgba(255, 110, 150, 0.35)");
+      hg.addColorStop(0.5, "rgba(160, 60, 140, 0.15)");
+      hg.addColorStop(1, "rgba(160, 60, 140, 0)");
+      b.fillStyle = hg;
+      b.fillRect(0, 0, W, H);
+
+      const mx = W * 0.8, my = H * 0.17, mr = 28 * sc;
+      const mg = b.createRadialGradient(mx, my, mr * 0.4, mx, my, mr * 4);
+      mg.addColorStop(0, "rgba(255, 250, 220, 0.5)");
+      mg.addColorStop(1, "rgba(255, 250, 220, 0)");
+      b.fillStyle = mg;
+      b.fillRect(mx - mr * 4, my - mr * 4, mr * 8, mr * 8);
+      b.fillStyle = "#fff6d5";
+      b.beginPath(); b.arc(mx, my, mr, 0, Math.PI * 2); b.fill();
+      b.fillStyle = "rgba(200, 190, 150, 0.45)";
+      b.beginPath(); b.arc(mx - mr * 0.32, my - mr * 0.2, mr * 0.22, 0, Math.PI * 2); b.fill();
+      b.beginPath(); b.arc(mx + mr * 0.32, my + mr * 0.36, mr * 0.15, 0, Math.PI * 2); b.fill();
+      b.beginPath(); b.arc(mx + mr * 0.2, my - mr * 0.43, mr * 0.1, 0, Math.PI * 2); b.fill();
+
+      cloud(W * 0.3, H * 0.22, W * 0.45);
+      cloud(W * 0.75, H * 0.33, W * 0.5);
+
+      hills("#1b1440", H * 0.5, H * 0.12, 60 * sc);
+
+      cityLayer("#271b58", H * 0.2, H * 0.5, 26, 52, 0, false);
+      fog(0.4);
+      cityLayer("#150f35", H * 0.14, H * 0.38, 28, 55, 0.18, false);
+      fog(0.25);
+      cityLayer("#07070f", H * 0.08, H * 0.28, 30, 62, 0.38, true);
+
+      b.fillStyle = "rgba(0, 0, 0, 0.18)";
+      b.fillRect(0, 0, W, H);
+      const vg = b.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.8);
+      vg.addColorStop(0, "rgba(0, 0, 0, 0)");
+      vg.addColorStop(1, "rgba(0, 0, 0, 0.45)");
+      b.fillStyle = vg;
+      b.fillRect(0, 0, W, H);
+
+      // grid lines are baked into the background too (cheaper than redrawing them every frame)
+      b.strokeStyle = "rgba(255, 255, 255, 0.03)";
+      b.lineWidth = 1;
+      b.beginPath();
+      for (let i = 1; i < tiles; i++) {
+        b.moveTo(i * size, 0); b.lineTo(i * size, H);
+        b.moveTo(0, i * size); b.lineTo(W, i * size);
+      }
+      b.stroke();
+
+      stars = [];
+      const count = Math.max(25, Math.round(W * H / 3300));
+      for (let i = 0; i < count; i++) {
+        stars.push({ x: rand() * W, y: rand() * H * 0.45, r: (0.5 + rand() * 1.3) * Math.min(sc, 1.2), p: rand() * 6 });
+      }
+    }
+
+    // ---------- settings ----------
+    function applySettings() {
+      size = parseInt(document.getElementById("optSize").value);
+      tiles = parseInt(document.getElementById("optMap").value);
+      speed = parseInt(document.getElementById("optSpeed").value);
+      color = document.getElementById("optColor").value;
+      fruitCount = parseInt(document.getElementById("optCount").value);
+      growth = parseInt(document.getElementById("optGrow").value);
+      ramp = parseInt(document.getElementById("optRamp").value);
+      glow = document.getElementById("optGlow").checked;
+      enabled = Object.keys(FRUITS).filter(k => document.getElementById("f_" + k).checked);
+      if (enabled.length === 0) {
+        document.getElementById("f_apple").checked = true;
+        enabled = ["apple"];
+      }
+      W = H = tiles * size;
+      fitCanvas();
+      startGame();
+    }
+
+    document.querySelectorAll("#settings select, #settings input").forEach(el => {
+      el.addEventListener("change", () => el.blur());
+    });
+
+    document.querySelectorAll("button").forEach(btn => {
+      btn.addEventListener("click", () => btn.blur());
+    });
+
+    // ---------- game logic ----------
+    function startGame() {
+      const c = Math.floor(tiles / 2);
+      snake = [{ x: c, y: c }, { x: c - 1, y: c }, { x: c - 2, y: c }];
+      prev = snake.slice();
+      dir = { x: 1, y: 0 };
+      dirQueue = [];
+      score = 0;
+      pending = 0;
+      eaten = 0;
+      acc = 0;
+      curSpeed = speed;
+      over = false;
+      paused = false;
+      inMenu = false;
+      hideOverlay();
+      pauseBtn.textContent = "Pause (Esc)";
+      document.getElementById("score").textContent = score;
+      document.getElementById("len").textContent = snake.length;
+      foods = [];
+      placeFoods();
+    }
+
+    function placeFoods() {
+      let tries = 0;
+      while (foods.length < fruitCount && tries < 500) {
+        tries++;
+        const f = {
+          x: Math.floor(Math.random() * tiles),
+          y: Math.floor(Math.random() * tiles),
+          type: enabled[Math.floor(Math.random() * enabled.length)]
+        };
+        const taken = snake.some(s => s.x === f.x && s.y === f.y) ||
+                      foods.some(o => o.x === f.x && o.y === f.y);
+        if (!taken) foods.push(f);
+      }
+    }
+
+    function update() {
+      prev = snake.slice();                       // remember where everything was, for smooth motion
+      if (dirQueue.length) dir = dirQueue.shift();
+
+      const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+      const hitWall = head.x < 0 || head.y < 0 || head.x >= tiles || head.y >= tiles;
+      const hitSelf = snake.some(s => s.x === head.x && s.y === head.y);
+      if (hitWall || hitSelf) { over = true; return; }
+
+      snake.unshift(head);
+      const idx = foods.findIndex(f => f.x === head.x && f.y === head.y);
+
+      if (idx >= 0) {
+        const pts = FRUITS[foods[idx].type].pts;
+        score += pts;
+        pending += pts * growth - 1;
+        eaten++;
+        foods.splice(idx, 1);
+        placeFoods();
+        if (score > best) best = score;
+        document.getElementById("score").textContent = score;
+        document.getElementById("best").textContent = best;
+        if (ramp > 0) curSpeed = Math.max(45, speed - eaten * ramp);
+      } else if (pending > 0) {
+        pending--;
+      } else {
+        snake.pop();
+      }
+      document.getElementById("len").textContent = snake.length;
+    }
+
+    // ---------- drawing ----------
+    function halo(cx, cy, r, rgb) {
+      if (!glow) return;
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+      g.addColorStop(0, "rgba(" + rgb + ", 0.5)");
+      g.addColorStop(1, "rgba(" + rgb + ", 0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+    }
+
+    function drawFood(f, t) {
+      const cx = f.x * size + size / 2;
+      const cy = f.y * size + size / 2 + 1;
+      const r = size * 0.34;
+      const u = size / 24;
+
+      if (f.type === "apple") {
+        halo(cx, cy, size * 0.95, "255, 77, 109");
+        ctx.fillStyle = "#e63950";
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
+        ctx.beginPath(); ctx.arc(cx - 3 * u, cy - 3 * u, 2.2 * u, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#6b4226"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(cx, cy - 7 * u); ctx.lineTo(cx + u, cy - 12 * u); ctx.stroke();
+        ctx.fillStyle = "#4ade80";
+        ctx.beginPath(); ctx.ellipse(cx + 5 * u, cy - 11 * u, 4 * u, 2 * u, -0.5, 0, Math.PI * 2); ctx.fill();
+      } else if (f.type === "orange") {
+        halo(cx, cy, size * 0.95, "255, 169, 77");
+        ctx.fillStyle = "#ff9f1c";
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
+        ctx.beginPath(); ctx.arc(cx - 3 * u, cy - 3 * u, 2.2 * u, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#4ade80";
+        ctx.beginPath(); ctx.ellipse(cx + 5 * u, cy - 11 * u, 4 * u, 2 * u, -0.5, 0, Math.PI * 2); ctx.fill();
+      } else if (f.type === "cherry") {
+        halo(cx, cy, size * 0.9, "255, 46, 99");
+        ctx.strokeStyle = "#4a7c3a"; ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx - 4 * u, cy + 1 * u); ctx.quadraticCurveTo(cx - 2 * u, cy - 8 * u, cx + 3 * u, cy - 12 * u);
+        ctx.moveTo(cx + 5 * u, cy + 2 * u); ctx.quadraticCurveTo(cx + 5 * u, cy - 8 * u, cx + 3 * u, cy - 12 * u);
+        ctx.stroke();
+        ctx.fillStyle = "#d90429";
+        ctx.beginPath(); ctx.arc(cx - 4 * u, cy + 4 * u, 5 * u, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(cx + 5 * u, cy + 5 * u, 5 * u, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(255, 255, 255, 0.5)";
+        ctx.beginPath(); ctx.arc(cx - 6 * u, cy + 2 * u, 1.5 * u, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(cx + 3 * u, cy + 3 * u, 1.5 * u, 0, Math.PI * 2); ctx.fill();
+      } else if (f.type === "grape") {
+        halo(cx, cy, size * 0.95, "179, 136, 255");
+        ctx.fillStyle = "#9b5de5";
+        [[-4, 2], [4, 2], [0, 8], [0, -2]].forEach(p => {
+          ctx.beginPath(); ctx.arc(cx + p[0] * u, cy + (p[1] - 3) * u, 5 * u, 0, Math.PI * 2); ctx.fill();
+        });
+        ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
+        ctx.beginPath(); ctx.arc(cx - 5 * u, cy - 3 * u, 1.5 * u, 0, Math.PI * 2); ctx.fill();
+      } else {
+        halo(cx, cy, size * 1.05, "255, 214, 10");
+        ctx.fillStyle = "#ffd60a";
+        const R = r * 1.35;
+        ctx.beginPath();
+        for (let i = 0; i < 10; i++) {
+          const rad = i % 2 === 0 ? R : R * 0.45;
+          const a = -Math.PI / 2 + i * Math.PI / 5 + t / 1500;
+          ctx.lineTo(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad);
+        }
+        ctx.closePath(); ctx.fill();
+      }
+    }
+
+    function drawSnake(t, alpha) {
+      const n = snake.length;
+      const u = size / 24;
+      const bodyW = size - 2;
+
+      // each body point glides from where it was to where it is now
+      const pts = [];
+      for (let j = 0; j < n; j++) {
+        const to = snake[j];
+        const from = prev[Math.min(j, prev.length - 1)];
+        pts.push({
+          x: (from.x + (to.x - from.x) * alpha + 0.5) * size,
+          y: (from.y + (to.y - from.y) * alpha + 0.5) * size
+        });
+      }
+
+      // body: one rounded line per segment, tail first
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = bodyW;
+      for (let j = n - 1; j >= 1; j--) {
+        ctx.strokeStyle = shade(color, Math.min(j / 40, 1));
+        ctx.beginPath();
+        ctx.moveTo(pts[j].x, pts[j].y);
+        ctx.lineTo(pts[j - 1].x, pts[j - 1].y);
+        ctx.stroke();
+      }
+
+      const cx = pts[0].x;
+      const cy = pts[0].y;
+      ctx.fillStyle = shade(color, 0);
+      ctx.beginPath(); ctx.arc(cx, cy, bodyW / 2, 0, Math.PI * 2); ctx.fill();
+
+      const px = -dir.y, py = dir.x;
+
+      if (!over && Math.sin(t / 130) > 0) {
+        const tx = cx + dir.x * 12 * u, ty = cy + dir.y * 12 * u;
+        const ex = cx + dir.x * 20 * u, ey = cy + dir.y * 20 * u;
+        ctx.strokeStyle = "#ff4d6d";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(tx, ty); ctx.lineTo(ex, ey);
+        ctx.moveTo(ex, ey); ctx.lineTo(ex + (dir.x + px) * 4 * u, ey + (dir.y + py) * 4 * u);
+        ctx.moveTo(ex, ey); ctx.lineTo(ex + (dir.x - px) * 4 * u, ey + (dir.y - py) * 4 * u);
+        ctx.stroke();
+      }
+
+      for (let side = -1; side <= 1; side += 2) {
+        const ex = cx + dir.x * 4 * u + px * 5 * u * side;
+        const ey = cy + dir.y * 4 * u + py * 5 * u * side;
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath(); ctx.arc(ex, ey, 3.6 * u, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = over ? "#b00020" : "#101018";
+        ctx.beginPath(); ctx.arc(ex + dir.x * 1.2 * u, ey + dir.y * 1.2 * u, 1.8 * u, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    function draw(t) {
+      ctx.setTransform(rs, 0, 0, rs, 0, 0);
+      ctx.drawImage(bg, 0, 0, W, H);
+
+      stars.forEach(s => {
+        const a = 0.35 + 0.65 * Math.abs(Math.sin(t / 700 + s.p));
+        ctx.fillStyle = "rgba(255, 255, 255, " + a + ")";
+        ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+      });
+
+      beacons.forEach(bc => {
+        const a = Math.max(0, Math.sin(t / 450 + bc.p));
+        if (a > 0.05) {
+          ctx.fillStyle = "rgba(255, 70, 70, " + (a * 0.3).toFixed(2) + ")";
+          ctx.beginPath(); ctx.arc(bc.x, bc.y, bc.r * 3, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "rgba(255, 70, 70, " + a.toFixed(2) + ")";
+          ctx.beginPath(); ctx.arc(bc.x, bc.y, bc.r, 0, Math.PI * 2); ctx.fill();
+        }
+      });
+
+      foods.forEach(f => drawFood(f, t));
+
+      const alpha = over ? 1 : Math.min(acc / curSpeed, 1);
+      drawSnake(t, alpha);
+
+      if (over) {
+        ctx.fillStyle = "rgba(0, 0, 0, 0.6)";
+        ctx.fillRect(0, 0, W, H);
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#ff6b8a";
+        ctx.font = "bold " + Math.max(24, W / 11) + "px Arial";
+        ctx.fillText("Game Over", W / 2, H / 2 - 10);
+        ctx.fillStyle = "white";
+        ctx.font = Math.max(14, W / 24) + "px Arial";
+        ctx.fillText("Score: " + score, W / 2, H / 2 + 24);
+        ctx.fillText("Press Space to play again", W / 2, H / 2 + 52);
+      }
+    }
+
+    // ---------- main loop: one step of game logic whenever enough time has passed ----------
+    function loop(t) {
+      const dt = Math.min(t - lastT, 100);   // cap so a slow tab doesn't make the snake jump
+      lastT = t;
+
+      if (running()) {
+        acc += dt;
+        let guard = 0;
+        while (acc >= curSpeed && guard < 5 && !over) {
+          acc -= curSpeed;
+          update();
+          guard++;
+        }
+      }
+
+      draw(t);
+      requestAnimationFrame(loop);
+    }
+
+    // ---------- controls ----------
+    function turn(x, y) {
+      const last = dirQueue.length ? dirQueue[dirQueue.length - 1] : dir;
+      if (last.x === -x && last.y === -y) return;     // can't reverse into yourself
+      if (last.x === x && last.y === y) return;
+      if (dirQueue.length < 3) dirQueue.push({ x: x, y: y });
+    }
+
+    document.addEventListener("keydown", e => {
+      const key = e.key.toLowerCase();
+
+      if (key === "escape") {
+        togglePause();
+        return;
+      }
+
+      if (paused || inMenu) {
+        if (key.startsWith("arrow") || key === " ") e.preventDefault();
+        return;
+      }
+
+      if (key === "arrowup" || key === "w") turn(0, -1);
+      if (key === "arrowdown" || key === "s") turn(0, 1);
+      if (key === "arrowleft" || key === "a") turn(-1, 0);
+      if (key === "arrowright" || key === "d") turn(1, 0);
+      if (key === " " && over) startGame();
+      if (key.startsWith("arrow") || key === " ") e.preventDefault();
+    });
+
+    applySettings();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
